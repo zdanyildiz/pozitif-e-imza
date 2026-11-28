@@ -16,11 +16,11 @@ import javafx.geometry.Insets;
 import javafx.geometry.Pos;
 import javafx.scene.Scene;
 import javafx.scene.control.Button;
+import javafx.scene.control.Hyperlink;
 import javafx.scene.control.Label;
 import javafx.scene.control.ProgressBar;
 import javafx.scene.layout.StackPane;
 import javafx.scene.layout.VBox;
-import javafx.scene.paint.Color;
 import javafx.stage.Stage;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -30,6 +30,7 @@ import javafx.scene.layout.HBox;
 import java.awt.Desktop;
 import java.io.File;
 import java.io.InputStream;
+import java.net.URI;
 import java.net.URL;
 import javafx.scene.image.Image;
 import java.nio.file.Path;
@@ -133,40 +134,72 @@ public class Main extends Application {
         loginView.show(stage);
     }
 
+    private static final String SUPPORT_EMAIL = "destek@globalpozitif.com.tr";
+
     private void showMainLoader(Stage primaryStage, String jnlpPath) {
-        // --- Logo Section ---
         ImageView logoView = new ImageView();
         try {
             InputStream logoStream = getClass().getResourceAsStream("/images/logo.png");
             if (logoStream != null) {
                 Image image = new Image(logoStream);
                 logoView.setImage(image);
-                logoView.setFitWidth(150);
+                logoView.setFitWidth(140);
                 logoView.setPreserveRatio(true);
             }
         } catch (Exception e) {
-            logger.warn("Logo yuklenemedi: {}", e.getMessage());
+            logger.warn("Logo yüklenemedi: {}", e.getMessage());
         }
 
-        Label statusLabel = new Label("Hazırlanıyor...");
-        statusLabel.setStyle("-fx-font-size: 14px; -fx-text-fill: #333;");
+        Label titleLabel = new Label("GİB Bağlantısı Başlatılıyor");
+        titleLabel.getStyleClass().add("title-label");
+
+        Label jnlpNameLabel = new Label("Dosya: " + extractJnlpFileName(jnlpPath));
+        jnlpNameLabel.getStyleClass().add("jnlp-badge");
 
         ProgressBar progressBar = new ProgressBar(0.0);
-        progressBar.setPrefWidth(350);
-        progressBar.setStyle("-fx-accent: #2196F3;");
+        progressBar.setPrefWidth(360);
+        progressBar.getStyleClass().add("modern-progress");
 
-        VBox vBox = new VBox(15, logoView, statusLabel, progressBar);
-        vBox.setAlignment(Pos.CENTER);
-        vBox.setPadding(new Insets(30));
+        Label statusLabel = new Label("Hazırlanıyor...");
+        statusLabel.getStyleClass().add("status-label");
+        statusLabel.setWrapText(true);
+        statusLabel.setMaxWidth(380);
 
-        StackPane root = new StackPane(vBox);
-        root.setStyle("-fx-background-color: white;");
+        VBox card = new VBox(14, logoView, titleLabel, jnlpNameLabel, progressBar, statusLabel);
+        card.setAlignment(Pos.CENTER);
+        card.setPadding(new Insets(26, 28, 24, 28));
+        card.getStyleClass().add("card");
+        card.setMaxWidth(432);
 
-        primaryStage.setTitle("Pozitif E-İmza Başlatıcı");
-        primaryStage.setScene(new Scene(root, 450, 300));
+        StackPane root = new StackPane(card);
+        root.getStyleClass().add("app-root");
+        root.setPadding(new Insets(20));
+
+        Scene scene = new Scene(root, 480, 360);
+        URL cssUrl = getClass().getResource("/styles/app.css");
+        if (cssUrl != null) {
+            scene.getStylesheets().add(cssUrl.toExternalForm());
+        }
+
+        primaryStage.setTitle("Pozitif E-İmza & Mali Mühür Çalıştırıcı");
+        primaryStage.setScene(scene);
+        primaryStage.setResizable(false);
         primaryStage.centerOnScreen();
+        primaryStage.show();
 
-        startOrchestration(statusLabel, progressBar, vBox, jnlpPath);
+        startOrchestration(statusLabel, progressBar, card, jnlpPath);
+    }
+
+    private String extractJnlpFileName(String jnlpPath) {
+        if (jnlpPath == null || jnlpPath.trim().isEmpty()) {
+            return "EFaturaWebSocket.jnlp";
+        }
+        String trimmed = jnlpPath.trim();
+        int lastSlash = Math.max(trimmed.lastIndexOf('/'), trimmed.lastIndexOf('\\'));
+        if (lastSlash >= 0 && lastSlash < trimmed.length() - 1) {
+            return trimmed.substring(lastSlash + 1);
+        }
+        return trimmed;
     }
 
     private void startOrchestration(Label statusLabel, ProgressBar progressBar, VBox vBox, String jnlpPath) {
@@ -248,13 +281,14 @@ public class Main extends Application {
             logger.error("Hata oluştu: ", ex);
             statusLabel.textProperty().unbind();
             progressBar.progressProperty().unbind();
-            statusLabel.setTextFill(Color.RED);
+            statusLabel.getStyleClass().add("status-error");
             statusLabel.setText("Hata: " + (ex != null ? ex.getMessage() : "Bilinmeyen hata"));
             progressBar.setProgress(0);
 
             HBox buttonBox = new HBox(10);
             buttonBox.setAlignment(Pos.CENTER);
             Button openLogBtn = new Button("Log Dosyasını Aç");
+            openLogBtn.getStyleClass().add("secondary-button");
             openLogBtn.setOnAction(e -> {
                 try {
                     File logFile = new File(System.getProperty("user.home") + "/.giblauncher/logs/launcher.log");
@@ -265,9 +299,23 @@ public class Main extends Application {
                 }
             });
             Button closeBtn = new Button("Kapat");
+            closeBtn.getStyleClass().add("primary-button");
             closeBtn.setOnAction(e -> Platform.exit());
             buttonBox.getChildren().addAll(openLogBtn, closeBtn);
-            vBox.getChildren().add(buttonBox);
+
+            Hyperlink supportLink = new Hyperlink("Destek: " + SUPPORT_EMAIL);
+            supportLink.getStyleClass().add("support-link");
+            supportLink.setOnAction(e -> {
+                try {
+                    if (Desktop.isDesktopSupported() && Desktop.getDesktop().isSupported(Desktop.Action.BROWSE)) {
+                        Desktop.getDesktop().browse(new URI("mailto:" + SUPPORT_EMAIL));
+                    }
+                } catch (Exception ex2) {
+                    logger.warn("Destek bağlantısı açılamadı", ex2);
+                }
+            });
+
+            vBox.getChildren().addAll(buttonBox, supportLink);
         });
 
         Thread thread = new Thread(task);
